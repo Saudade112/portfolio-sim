@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>政策底哑铃组合 · 模拟持仓</title>
+<style>
+  :root{
+    --bg:#f3f4f6; --card:#ffffff; --ink:#1d2129; --ink2:#4e5969; --ink3:#86909c;
+    --line:#e9ebf0; --red:#e04b4b; --green:#1a9c5b; --blue:#3b6fd4;
+    --shadow:0 1px 3px rgba(17,24,39,.06),0 8px 24px rgba(17,24,39,.04);
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--ink);}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;
+    padding-bottom:48px;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";}
+  .up{color:var(--red)} .down{color:var(--green)} .flat{color:var(--ink2)}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);
+    backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line);
+  }
+  .topbar .wrap{display:flex;align-items:center;gap:14px;height:58px}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;letter-spacing:.2px}
+  .brand .dot{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#e04b4b,#b52f2f);display:inline-block}
+  .tag{font-size:11px;font-weight:600;color:#b52f2f;background:#fdecec;border:1px solid #f8d4d4;padding:1px 7px;border-radius:999px}
+  .topbar .meta{margin-left:auto;color:var(--ink3);font-size:12px;text-align:right;line-height:1.35}
+  .topbar .meta b{color:var(--ink2);font-weight:600}
+
+  /* ---------- hero ---------- */
+  .hero{padding:26px 0 6px}
+  .hero-head{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .hero-head h1{font-size:20px;font-weight:700;letter-spacing:.3px}
+  .hero-head .sub{color:var(--ink3);font-size:12px}
+  .hero-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:12px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+  .stat .k{font-size:12px;color:var(--ink3);margin-bottom:6px}
+  .stat .v{font-size:26px;font-weight:700;letter-spacing:-.3px}
+  .stat .v.small{font-size:20px}
+  .stat .s{font-size:12px;color:var(--ink3);margin-top:4px}
+  .stat.primary{background:linear-gradient(160deg,#fff 0%,#fff 55%,#fff7f7 100%);border-color:#f3dede}
+  .stat.primary .v{font-size:34px;color:var(--ink)}
+  .chg{font-size:12px;font-weight:600;margin-left:4px}
+
+  /* bench */
+  .bench{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  .bench .b{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 14px;display:flex;align-items:baseline;gap:8px;box-shadow:var(--shadow)}
+  .bench .nm{font-size:12px;color:var(--ink3);white-space:nowrap}
+  .bench .px{font-size:15px;font-weight:700;margin-left:auto}
+  .bench .cg{font-size:12px;font-weight:600;width:62px;text-align:right}
+
+  /* progress */
+  .progress-card{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;box-shadow:var(--shadow)}
+  .progress-top{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--ink3);margin-bottom:9px;gap:12px;flex-wrap:wrap}
+  .progress-top b{color:var(--ink);font-size:13px}
+  .bar{position:relative;height:9px;border-radius:99px;background:#eef0f4;overflow:hidden}
+  .bar .fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#e04b4b,#f08a5d)}
+  .bar-marks{position:relative;height:18px;margin-top:5px;font-size:10px;color:var(--ink3)}
+  .bar-marks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+  .bar-marks span:before{content:"";position:absolute;left:50%;top:-6px;width:1px;height:4px;background:#c9ced8}
+
+  /* ---------- tabs ---------- */
+  .tabs{display:flex;gap:4px;margin:22px 0 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+  .tabs button{
+    appearance:none;border:0;background:transparent;padding:11px 16px;font-size:14px;color:var(--ink3);
+    cursor:pointer;font-weight:500;position:relative;white-space:nowrap;font-family:inherit;
+  }
+  .tabs button:hover{color:var(--ink)}
+  .tabs button.active{color:var(--ink);font-weight:700}
+  .tabs button.active:after{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:2px;background:var(--red);border-radius:2px}
+  .panel{display:none}
+  .panel.active{display:block;animation:fade .18s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+  /* ---------- cards / layout ---------- */
+  .grid{display:grid;gap:14px}
+  .grid.two{grid-template-columns:1.15fr 1fr}
+  .grid.three{grid-template-columns:repeat(3,1fr)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card .hd{display:flex;align-items:center;justify-content:space-between;padding:15px 18px;border-bottom:1px solid var(--line);gap:10px}
+  .card .hd h2{font-size:14px;font-weight:700}
+  .card .hd .hint{font-size:11px;color:var(--ink3)}
+  .card .bd{padding:18px}
+
+  /* donut */
+  .donut-wrap{display:flex;align-items:center;gap:26px;flex-wrap:wrap}
+  .donut{position:relative;width:176px;height:176px;border-radius:50%;flex:0 0 auto}
+  .donut:after{content:"";position:absolute;inset:26px;background:var(--card);border-radius:50%}
+  .donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:2}
+  .donut-center .a{font-size:22px;font-weight:700}
+  .donut-center .b{font-size:11px;color:var(--ink3)}
+  .legend{flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px}
+  .legend .row{display:flex;align-items:center;gap:9px;font-size:12.5px}
+  .legend .sw{width:9px;height:9px;border-radius:3px;flex:0 0 auto}
+  .legend .nm{color:var(--ink2)}
+  .legend .vv{margin-left:auto;font-weight:600}
+  .legend .pc{width:52px;text-align:right;color:var(--ink3);font-size:12px}
+
+  /* kv */
+  .kv{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px dashed var(--line);font-size:13px;gap:12px}
+  .kv:last-child{border-bottom:0}
+  .kv .k{color:var(--ink3)}
+  .kv .v{font-weight:600}
+
+  /* table */
+  .table-scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:920px}
+  th{font-weight:500;color:var(--ink3);font-size:11.5px;text-align:right;padding:11px 10px;background:#fafbfc;white-space:nowrap;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left;padding-left:18px}
+  th:last-child,td:last-child{padding-right:18px}
+  td{text-align:right;padding:13px 10px;border-bottom:1px solid #f2f3f6;white-space:nowrap}
+  tbody tr:hover{background:#fafbfd}
+  tbody tr:last-child td{border-bottom:0}
+  .name{display:flex;flex-direction:column;gap:2px}
+  .name b{font-weight:600;font-size:13px}
+  .name .code{font-size:11px;color:var(--ink3);letter-spacing:.4px}
+  .role{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:#f2f4f7;color:var(--ink2)}
+  .wcell{min-width:92px}
+  .wbar{height:4px;background:#eef0f4;border-radius:99px;margin-top:5px;overflow:hidden}
+  .wbar i{display:block;height:100%;background:#c7d2e5;border-radius:99px}
+  .totrow td{background:#fafbfc;font-weight:700;border-top:1px solid var(--line)}
+
+  /* notes */
+  .note{display:flex;gap:10px;padding:13px 16px;border-radius:12px;background:#fffaf0;border:1px solid #f7e6c4;font-size:12.5px;color:#7a5b1e;line-height:1.65}
+  .note.blue{background:#f2f7ff;border-color:#d8e6fb;color:#2f4f7f}
+  .note b{font-weight:700}
+  .note .ico{flex:0 0 auto;font-weight:700}
+
+  /* rules */
+  .rule h3{font-size:13px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:7px}
+  .rule h3 .n{width:20px;height:20px;border-radius:6px;background:#fdecec;color:#b52f2f;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+  .rule p{font-size:12.5px;color:var(--ink2);line-height:1.7}
+
+  /* timeline */
+  .tl{position:relative;padding-left:26px}
+  .tl:before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+  .tl-item{position:relative;margin-bottom:20px}
+  .tl-item:last-child{margin-bottom:0}
+  .tl-item:before{content:"";position:absolute;left:-24px;top:4px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--red)}
+  .tl-item.dim:before{border-color:#c9ced8}
+  .tl-date{font-size:11px;color:var(--ink3);margin-bottom:3px}
+  .tl-title{font-size:13.5px;font-weight:700;margin-bottom:4px}
+  .tl-body{font-size:12.5px;color:var(--ink2);line-height:1.7}
+
+  /* chart */
+  .chart{width:100%;height:240px}
+  .empty{display:flex;align-items:center;justify-content:center;height:180px;color:var(--ink3);font-size:12.5px;background:#fafbfc;border-radius:10px}
+
+  footer{margin-top:26px;color:var(--ink3);font-size:11.5px;line-height:1.8}
+  footer b{color:var(--ink2)}
+  footer a{color:var(--red);text-decoration:none}
+  .src{font-size:11px;color:var(--ink3);margin-top:6px}
+
+  @media (max-width:900px){
+    .hero-grid{grid-template-columns:1fr 1fr}
+    .bench{grid-template-columns:1fr 1fr}
+    .grid.two,.grid.three{grid-template-columns:1fr}
+    .stat.primary .v{font-size:28px}
+  }
+  @media (max-width:560px){
+    .hero-grid{grid-template-columns:1fr}
+    .topbar .meta{display:none}
+    .donut-wrap{gap:16px;justify-content:center}
+  }
+
+  /* ================= 建仓报告 Tab ================= */
+  .report-wrap{background:#fff;border:1px solid var(--line);border-radius:14px;padding:30px 36px;box-shadow:var(--shadow)}
+  .rep-note{font-size:12px;color:#7a5b1e;background:#fffaf0;border:1px solid #f7e6c4;border-radius:10px;padding:10px 14px;margin-bottom:14px;line-height:1.6}
+  .rep-note a{color:var(--red);text-decoration:none;font-weight:600}
+  .rep-nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+  .rep-nav a{font-size:11.5px;color:var(--ink2);background:#f4f5f7;border:1px solid var(--line);border-radius:999px;padding:3px 10px;text-decoration:none}
+  .rep-nav a:hover{color:var(--red);border-color:#f0c9c4;background:#fdf3f2}
+  .report{max-width:900px;margin:0 auto;color:#1f2328;font-size:14px;line-height:1.9}
+  .report .kicker{font-size:10px;letter-spacing:2.5px;color:var(--red);font-weight:700;margin-bottom:8px}
+  .report h1{font-size:26px;line-height:1.3;font-weight:800;margin-bottom:4px}
+  .report .subtitle{font-size:13px;color:var(--ink3);margin-bottom:18px}
+  .report .meta{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #1f2328;border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:6px}
+  .report .meta .k{font-size:10px;color:var(--ink3)}
+  .report .meta .v{font-size:12px;font-weight:600;margin-top:1px}
+  .report section{margin-top:30px;scroll-margin-top:80px}
+  .report h2{font-size:17px;font-weight:800;display:flex;align-items:baseline;gap:9px;margin-bottom:12px}
+  .report h2 .no{font-size:11px;color:var(--red);letter-spacing:1px}
+  .report h2:after{content:"";flex:1;height:1px;background:var(--line);margin-left:4px;transform:translateY(-3px)}
+  .report h3{font-size:13.5px;font-weight:700;margin:18px 0 6px}
+  .report p{margin-bottom:10px;color:var(--ink2);font-size:13.5px}
+  .report p.lead{font-size:14px;color:var(--ink);line-height:2}
+  .report strong{color:var(--ink)}
+  .report .up{color:#c0392b}
+  .report .down{color:#1a7f4b}
+  .report .muted{color:var(--ink3);font-size:12px}
+  .report .small{font-size:12px}
+  .report .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 6px}
+  .report .tile{border:1px solid var(--line);border-radius:8px;padding:11px 13px;background:#fcfcfd}
+  .report .tile .k{font-size:10.5px;color:var(--ink3)}
+  .report .tile .v{font-size:19px;font-weight:800;margin-top:2px;letter-spacing:-.3px}
+  .report .tile .s{font-size:10.5px;color:var(--ink3)}
+  .report .tile.hero{background:linear-gradient(160deg,#fff,#fff8f7);border-color:#f0d9d5}
+  .report .tile.hero .v{font-size:22px}
+  .report .call{border-left:3px solid var(--red);background:#fdf7f6;padding:11px 15px;margin:14px 0;font-size:12.5px;color:#5a3a36;border-radius:0 6px 6px 0}
+  .report .call b{color:#8c2f26}
+  .report .call.gray{border-left-color:#b9bec6;background:#f7f8fa;color:#4a5058}
+  .report .call.gray b{color:#1f2328}
+  .report table{width:100%;min-width:0;border-collapse:collapse;margin:10px 0 8px;font-size:12px}
+  .report th{text-align:right;font-weight:600;color:var(--ink3);font-size:10.5px;padding:7px 8px;border-bottom:1px solid #1f2328;background:transparent;white-space:nowrap}
+  .report th:first-child,.report td:first-child{text-align:left;padding-left:8px}
+  .report td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top;white-space:normal}
+  .report td.l{text-align:left}
+  .report .tfoot td{border-top:1px solid #1f2328;border-bottom:none;font-weight:700;background:#fafbfc}
+  .report .tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:3px;background:#f0f1f4;color:#5a616b;margin-left:4px;font-weight:400}
+  .report .alloc{display:flex;height:24px;border-radius:5px;overflow:hidden;margin:14px 0 8px;font-size:9.5px;color:#fff;line-height:24px}
+  .report .alloc div{text-align:center;white-space:nowrap;overflow:hidden}
+  .report .legend{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px 16px;font-size:11px;color:var(--ink2);margin-bottom:4px;min-width:0}
+  .report .legend span{display:inline-flex;align-items:center}
+  .report .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+  .report .cf{margin:12px 0 4px;border-top:1px solid var(--line);padding-top:12px}
+  .report .cf-row{display:grid;grid-template-columns:170px 1fr 66px;align-items:center;gap:8px;margin-bottom:5px}
+  .report .cf-label{font-size:11.5px;color:var(--ink2)}
+  .report .cf-track{position:relative;height:22px;background:linear-gradient(90deg,#f7f8fa,#f2f4f7);border-radius:4px}
+  .report .cf-axis{position:absolute;left:10%;top:0;bottom:0;width:1px;background:#c9ced8}
+  .report .cf-dot{position:absolute;top:50%;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 3px #fff}
+  .report .cf-val{font-size:11.5px;font-weight:700;text-align:right}
+  .report .cf-scale{position:relative;height:14px;font-size:9px;color:var(--ink3);margin-left:178px;margin-right:74px}
+  .report .cf-scale span{position:absolute;transform:translateX(-50%)}
+  .report .cf-note{font-size:10.5px;color:var(--ink3);margin-top:3px}
+  .report .klist{list-style:none;margin:6px 0 0}
+  .report .klist li{position:relative;padding-left:14px;margin-bottom:6px;font-size:12.5px;color:var(--ink2)}
+  .report .klist li:before{content:"";position:absolute;left:0;top:9px;width:4px;height:4px;border-radius:50%;background:var(--red2)}
+  .report .divider{height:1px;background:var(--line);margin:22px 0}
+  .report .sign{display:flex;justify-content:space-between;margin-top:22px;font-size:11px;color:var(--ink3);flex-wrap:wrap;gap:8px}
+  .report footer{margin-top:30px;padding-top:14px;border-top:1px solid #1f2328;font-size:10.5px;color:var(--ink3);line-height:1.9}
+  .report footer b{color:var(--ink2)}
+  html{scroll-behavior:smooth}
+  @media(max-width:760px){
+    .report-wrap{padding:18px}
+    .report .meta,.report .tiles{grid-template-columns:1fr 1fr}
+    .report .cf-row{grid-template-columns:110px 1fr 56px}
+    .report .cf-scale{margin-left:118px;margin-right:64px}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand"><span class="dot"></span>政策底哑铃组合</div>
+    <span class="tag">模拟盘</span>
+    <div class="meta">
+      <div><b id="asOfTxt">—</b> 收盘 · 更新于 <span id="updTxt">—</span></div>
+      <div>初始资金 ¥1,000,000 · 仅 A 股场内标的</div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="hero-head">
+      <h1>组合总览</h1>
+      <div class="sub" id="headSub">—</div>
+    </div>
+
+    <div class="hero-grid">
+      <div class="stat primary">
+        <div class="k">总资产（元）</div>
+        <div class="v num" id="totalAsset">—</div>
+        <div class="s">净值 <span class="num" id="nav">—</span> · 累计 <span id="totalPnlPct">—</span></div>
+      </div>
+      <div class="stat">
+        <div class="k">今日盈亏</div>
+        <div class="v small num" id="todayPnl">—</div>
+        <div class="s">较前收 <span id="todayPnlPct">—</span></div>
+      </div>
+      <div class="stat">
+        <div class="k">持仓市值</div>
+        <div class="v small num" id="mktValue">—</div>
+        <div class="s">仓位 <span id="mktPct">—</span></div>
+      </div>
+      <div class="stat">
+        <div class="k">可用现金</div>
+        <div class="v small num" id="cashVal">—</div>
+        <div class="s">占总资产 <span id="cashPct">—</span></div>
+      </div>
+    </div>
+
+    <div class="bench" id="bench"></div>
+
+    <div class="progress-card">
+      <div class="progress-top">
+        <span>建仓进度 <b id="progressTxt">—</b> / 目标中枢 85%</span>
+        <span>下一档：<b>T2 回调加仓</b> · 科创50 自 11-27 收盘回撤 ≥8%</span>
+      </div>
+      <div class="bar"><div class="fill" id="progFill"></div></div>
+      <div class="bar-marks">
+        <span style="left:0%">0%</span>
+        <span id="markNow" style="left:55.84%">当前</span>
+        <span style="left:70%">T2 70%</span>
+        <span style="left:85%">T3 85%</span>
+        <span style="left:100%">100%</span>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button class="active" data-tab="holdings">持仓</button>
+    <button data-tab="report">建仓报告</button>
+    <button data-tab="trades">调仓记录</button>
+    <button data-tab="alloc">资产配置</button>
+    <button data-tab="risk">风控与压力测试</button>
+    <button data-tab="log">决策日志</button>
+  </nav>
+
+  <!-- 持仓 -->
+  <section class="panel active" id="tab-holdings">
+    <div class="grid two" style="margin-bottom:14px">
+      <div class="card">
+        <div class="hd"><h2>资产分布</h2><span class="hint">按市值 / 总资产</span></div>
+        <div class="bd">
+          <div class="donut-wrap">
+            <div class="donut" id="donut">
+              <div class="donut-center">
+                <div class="a num" id="donutPct">—</div>
+                <div class="b">风险资产仓位</div>
+              </div>
+            </div>
+            <div class="legend" id="legend"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="hd"><h2>组合特征</h2><span class="hint">实时估算</span></div>
+        <div class="bd" style="padding-top:6px">
+          <div class="kv"><span class="k">风险资产仓位（含转债/黄金）</span><span class="v num" id="riskPos">—</span></div>
+          <div class="kv"><span class="k">现金缓冲</span><span class="v num" id="cashPos">—</span></div>
+          <div class="kv"><span class="k">持有个数</span><span class="v" id="holdCount">—</span></div>
+          <div class="kv"><span class="k">单一标的最大权重</span><span class="v num" id="maxW">—</span></div>
+          <div class="kv"><span class="k">预估年化波动</span><span class="v num">18% – 22%</span></div>
+          <div class="kv"><span class="k">预估最大回撤预算</span><span class="v num">-18%</span></div>
+          <div class="kv"><span class="k">相对沪深300 Beta（估）</span><span class="v num">≈ 0.62</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="hd"><h2>持仓明细</h2><span class="hint" id="tableHint">成本价 = 建仓价 · 今日盈亏按前收计算</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>标的 / 代码</th>
+              <th>现价</th>
+              <th>成本</th>
+              <th>持仓（份）</th>
+              <th>市值（元）</th>
+              <th>权重</th>
+              <th>今日盈亏</th>
+              <th>累计盈亏</th>
+              <th>当日涨跌</th>
+              <th>角色</th>
+            </tr>
+          </thead>
+          <tbody id="holdBody"></tbody>
+          <tfoot id="holdFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="note" style="margin-bottom:10px">
+      <span class="ico">!</span>
+      <div><b>溢价提示：</b>建仓日（11-27）588000 二级市场涨幅 +17.36%，高于科创50 指数 +15.07%，隐含约 <b>2% 溢价</b>；510300 亦高于沪深300 指数约 0.9 个百分点。按收盘价买入等于同时买入了这部分溢价，若溢价回归会产生额外损失。</div>
+    </div>
+    <div class="note blue">
+      <span class="ico">i</span>
+      <div><b>口径：</b>模拟盘，价格取 <b id="noteDate">—</b> 收盘；数量 100 份整数倍；佣金万 2（最低 5 元），ETF 免印花税与过户费；未计冲击成本。现金含取整余款。建仓日按收盘价成交，当日盈亏记为 0。</div>
+    </div>
+  </section>
+
+  <!-- 调仓 -->
+  <section class="panel" id="tab-trades">
+    <div class="card">
+      <div class="hd"><h2>调仓记录</h2><span class="hint" id="tradeHint">—</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th><th>标的</th><th>方向</th><th>成交价</th>
+              <th>数量（份）</th><th>成交金额（元）</th><th>佣金（元）</th><th>备注</th>
+            </tr>
+          </thead>
+          <tbody id="tradeBody"></tbody>
+          <tfoot id="tradeFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid three" style="margin-top:14px">
+      <div class="card"><div class="bd">
+        <div class="kv"><span class="k">买入笔数</span><span class="v" id="tradeCount">—</span></div>
+        <div class="kv"><span class="k">成交总额</span><span class="v num" id="tradeAmt">—</span></div>
+        <div class="kv"><span class="k">佣金合计</span><span class="v num" id="tradeFee">—</span></div>
+      </div></div>
+      <div class="card"><div class="bd">
+        <div class="kv"><span class="k">佣金费率</span><span class="v">万 2（最低 5 元）</span></div>
+        <div class="kv"><span class="k">印花税</span><span class="v">0（ETF 免征）</span></div>
+        <div class="kv"><span class="k">过户费</span><span class="v">0（ETF 免征）</span></div>
+      </div></div>
+      <div class="card"><div class="bd">
+        <div class="kv"><span class="k">估算冲击成本</span><span class="v num">≈ ¥167.50</span></div>
+        <div class="kv"><span class="k">含冲击总成本</span><span class="v num">≈ ¥279.16</span></div>
+        <div class="kv"><span class="k">占总资产</span><span class="v num">0.028%</span></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- 配置 -->
+  <section class="panel" id="tab-alloc">
+    <div class="grid two" style="margin-bottom:14px">
+      <div class="card">
+        <div class="hd"><h2>大类资产</h2><span class="hint">当前 vs 中枢</span></div>
+        <div class="bd" style="padding-top:6px"><div id="allocRows"></div></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>风格暴露</h2><span class="hint">按角色拆分</span></div>
+        <div class="bd" style="padding-top:6px"><div id="styleRows"></div></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="hd"><h2>组合净值走势</h2><span class="hint" id="navHint">每日更新后自动记录</span></div>
+      <div class="bd"><div id="navChart"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><h2>配置逻辑</h2><span class="hint">为什么是这个结构</span></div>
+      <div class="bd">
+        <div class="grid three">
+          <div class="rule"><h3><span class="n">1</span>哑铃，不是纺锤</h3><p>一端宽基+红利守下限，一端科创+创业博弹性，中间用转债过渡。当前市场是极端风格轮动，中间地带既没弹性也没保护。</p></div>
+          <div class="rule"><h3><span class="n">2</span>现金是仓位</h3><p>44% 现金不是看空，是「政策底 + 情绪顶候选」下的期权。T2/T3 两档触发写死，避免手痒交易。</p></div>
+          <div class="rule"><h3><span class="n">3</span>用 ETF 表达观点</h3><p>不买个股：无法核实财报与实时估值；ETF 规避个股黑天鹅、停牌与涨跌停流动性问题。</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 风控 -->
+  <section class="panel" id="tab-risk">
+    <div class="grid two" style="margin-bottom:14px">
+      <div class="card">
+        <div class="hd"><h2>加仓 / 减仓规则</h2><span class="hint">写死，不临场发挥</span></div>
+        <div class="bd">
+          <div class="rule" style="margin-bottom:14px"><h3><span class="n">T2</span>回调加仓 → 70%</h3><p>触发：科创50 自 11-27 收盘回撤 ≥8%，或沪深300 ≤3900，或上证回补 3482–3606 缺口。加仓：科创50 +4、创业板 +2、沪深300 +3、A500 +2、红利 +2、转债 +1（pp）。</p></div>
+          <div class="rule" style="margin-bottom:14px"><h3><span class="n">T3</span>确认加仓 → 85%</h3><p>触发：沪深300 连续 3 日站稳 4100 + 成交额连续 3 日 ≥1.8 万亿 + 科创50 收复 11-27 高点。加仓：科创50 +5、创业板 +3、沪深300 +1、A500 +1、红利 +2、转债 +2、黄金 +1（pp）。</p></div>
+          <div class="rule"><h3><span class="n">T4</span>极端机会 → 上限 90%</h3><p>上证 ≤3350 或沪深300 ≤3600 时，用逆回购到期资金加 5–8pp 宽基。始终保留 ≥8% 现金，不加杠杆。</p></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="hd"><h2>回撤闸门</h2><span class="hint">组合级，自高点</span></div>
+        <div class="bd" style="padding-top:6px">
+          <div class="kv"><span class="k">-8%</span><span class="v">风险资产降 10pp</span></div>
+          <div class="kv"><span class="k">-12%</span><span class="v">降至 55%，暂停加仓</span></div>
+          <div class="kv"><span class="k">-18%</span><span class="v">降至 35%，全面复盘</span></div>
+          <div class="kv"><span class="k">-25%</span><span class="v">降至 20%，观察模式</span></div>
+          <div style="height:14px"></div>
+          <div class="rule"><h3><span class="n">!</span>无条件降险开关</h3><p>成交额连续 5 日 &lt;1.2 万亿；美联储加息且点阵图鹰派；人民币单月贬值 &gt;3%；平准基金退出表述；红利与成长同跌 3 日（流动性危机特征）。出现任一，降 10pp。</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><h2>压力测试</h2><span class="hint">对组合总资产的影响（含现金缓冲）</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>情景</th><th>假设</th><th>组合损益（元）</th><th>对总资产</th></tr></thead>
+          <tbody id="stressBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 日志 -->
+  <section class="panel" id="tab-log">
+    <div class="card"><div class="bd"><div class="tl" id="logList"></div></div></div>
+  </section>
+  <!-- 建仓报告 -->
+  <section class="panel" id="tab-report">
+    <div class="report-wrap">
+      <div class="rep-note">历史文档 · 数据截至 2026-11-27 收盘。当前净值与持仓以页面顶部和「持仓」页为准。<a href="建仓报告_20261127.html" target="_blank">打开独立打印版 →</a></div>
+      
+        <div class="rep-nav">
+          <a href="#r01">01 业绩摘要</a>
+          <a href="#r02">02 基金经理的话</a>
+          <a href="#r03">03 建仓时点</a>
+          <a href="#r04">04 组合构建</a>
+          <a href="#r05">05 业绩归因</a>
+          <a href="#r06">06 风险预算</a>
+          <a href="#r07">07 刻意没做</a>
+          <a href="#r08">08 后续驱动</a>
+          <a href="#r09">09 附录</a>
+        </div>
+      <div class="report">
+<div class="kicker">Simulated Portfolio · Inception Report</div>
+  <h1>政策底哑铃组合</h1>
+  <div class="subtitle">建仓报告 · 像基金经理一样解释这笔钱为什么这么放</div>
+
+  <div class="meta">
+    <div><div class="k">成立日</div><div class="v">2026-11-27</div></div>
+    <div><div class="k">数据截至</div><div class="v">2026-11-27 收盘</div></div>
+    <div><div class="k">初始资金</div><div class="v">¥1,000,000</div></div>
+    <div><div class="k">报告类型</div><div class="v">模拟盘 · 建仓期</div></div>
+  </div>
+
+  <!-- ============ 1 ============ -->
+  <section id="r01">
+    <h2><span class="no">01</span>业绩摘要</h2>
+
+    <div class="tiles">
+      <div class="tile hero">
+        <div class="k">成立以来收益</div>
+        <div class="v down num">-0.01%</div>
+        <div class="s">净值 0.999888</div>
+      </div>
+      <div class="tile">
+        <div class="k">总资产</div>
+        <div class="v num">999,888</div>
+        <div class="s">初始 1,000,000</div>
+      </div>
+      <div class="tile">
+        <div class="k">风险资产仓位</div>
+        <div class="v num">55.84%</div>
+        <div class="s">现金 44.16%</div>
+      </div>
+      <div class="tile">
+        <div class="k">累计交易成本</div>
+        <div class="v num">¥111.66</div>
+        <div class="s">占总资产 0.011%</div>
+      </div>
+    </div>
+
+    <p class="lead">这份报告没有漂亮的收益曲线。组合成立于 11 月 27 日收盘，至今只有一个交易日，净值 <strong>0.999888</strong>，累计 <strong>-111.66 元</strong>，全部是佣金。</p>
+
+    <p>如果只看这个数字，它什么都不说明。但建仓本身就是一次下注——在什么位置下、下多重、留多少后手。所以这份报告的重点不是"赚了多少"，而是<strong>"为什么这样下注，以及这个下注的价格是多少"</strong>。</p>
+
+    <table>
+      <thead><tr><th>指标</th><th>组合</th><th>沪深300（参考）</th><th>差异</th></tr></thead>
+      <tbody>
+        <tr><td class="l">成立以来收益</td><td class="down">-0.01%</td><td>0.00%</td><td class="down">-0.01pp</td></tr>
+        <tr><td class="l">年化收益</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td class="l">最大回撤</td><td>0.00%</td><td>0.00%</td><td>—</td></tr>
+        <tr><td class="l">年化波动</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td class="l">现金比例</td><td>44.16%</td><td>—</td><td>—</td></tr>
+        <tr><td class="l">前三大持仓</td><td>35.97%</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p class="small muted">成立仅 1 个交易日，年化收益、波动率、最大回撤均无统计意义，故留空。基准暂以沪深300 作参考，本组合目标为绝对收益，不以跟踪指数为目的。</p>
+  </section>
+
+  <!-- ============ 2 ============ -->
+  <section id="r02">
+    <h2><span class="no">02</span>基金经理的话</h2>
+
+    <p>11 月 27 日下午一点之前，市场还是阴的。开盘高开、迅速翻绿，沪指盘中最低 3467 点，煤炭、石油石化、银行这些"红利"方向逆势下跌。真正的转折发生在午后——国常会的消息传出来，"国家队"这三个字第一次出现在新闻稿里，还带着"充足流动性保障"和"类平准基金"。</p>
+
+    <p>接下来两个小时，创业板指涨了约 7.8 个百分点，科创50 收涨 <strong>15.07%</strong>，进入历史单日涨幅前三；三市成交额从 1.32 万亿放到 <strong>2.02 万亿</strong>，423 只股票涨停。</p>
+
+    <p>我面对的选择不是"买不买"，而是<strong>"用什么价格买、买多少"</strong>。追进去，可能吃到趋势的第一段；等一等，可能买到更便宜的筹码。我不知道下周一是涨是跌，但我知道两件事：第一，3400 点下方有非市场买盘；第二，单日 +15% 之后，短期赔率不在我这边。</p>
+
+    <p>所以我建了 <strong>56%</strong>，留了 <strong>44% 现金</strong>。这不是一个精确的最优解，是一个我能向自己解释的折中：涨了，我在车上；跌了，我有子弹。剩下的 44%，我把它写成两条规则——T2 在 -8% 附近加，T3 在确认后加。规则的意义，是让我在情绪最热或最冷的时候，不用临场做决定。</p>
+
+    <div class="call">
+      <b>一句话总结：</b>这是一份"承认自己不知道"的建仓报告。我们买的不是"牛市"，是"下跌有底、上涨有份"的不对称性。
+    </div>
+  </section>
+
+  <!-- ============ 3 ============ -->
+  <section id="r03">
+    <h2><span class="no">03</span>建仓时点：我们在什么位置按下快门</h2>
+
+    <table>
+      <thead><tr><th>指数</th><th>11-27 收盘</th><th>单日涨跌</th><th>备注</th></tr></thead>
+      <tbody>
+        <tr><td class="l">上证指数</td><td>3606.49</td><td class="up">+3.73%</td><td class="l">重返 3600，日内振幅 4.12%</td></tr>
+        <tr><td class="l">深证成指</td><td>10814.02</td><td class="up">+7.24%</td><td class="l">—</td></tr>
+        <tr><td class="l">创业板指</td><td>2443.96</td><td class="up">+11.61%</td><td class="l">午后两小时涨约 7.8pp</td></tr>
+        <tr><td class="l">科创50</td><td>1346.25</td><td class="up">+15.07%</td><td class="l">历史单日涨幅前三，振幅 14.83%</td></tr>
+        <tr><td class="l">沪深300</td><td>4063.06</td><td class="up">+4.17%</td><td class="l">—</td></tr>
+        <tr><td class="l">三市成交额</td><td>2.02 万亿</td><td class="up">+52%</td><td class="l">前一日 1.32 万亿</td></tr>
+      </tbody>
+    </table>
+
+    <p>这一天有三个特征，决定了后面的仓位结构：</p>
+
+    <h3>第一，涨幅是"政策脉冲"，不是"盈利驱动"</h3>
+    <p>触发因素是上午的国常会，不是财报、不是订单。政策可以改变分母（风险偏好、流动性），但改变不了分子（盈利）。所以它带来的是<strong>估值修复</strong>，不是<strong>趋势反转</strong>。估值修复可以很快，也可以一天走完。</p>
+
+    <h3>第二，量能是"回补"，不是"新钱"</h3>
+    <p>2.02 万亿很吓人，但上一周融资余额还减少了 1063 亿——杠杆盘刚被清出去。这一天的放量，性质更像空头回补和观望资金抢跑，而不是持续的增量入场。<strong>脉冲量能不能维持 3–5 天，是这轮反弹真伪的第一验证点。</strong></p>
+
+    <h3>第三，风格是"跷跷板"，不是"普涨"</h3>
+    <p>同一天，电子 +13.54%、计算机 +10.07%，而银行 -1.93%、煤炭 -2.20%。银行在 11 月 16 日刚有多只个股创历史新高，红利已经拥挤；科创50 则一度回到 2024 年 9 月行情启动前的区间。资金是<strong>存量搬家</strong>，不是增量普涨——这意味着两端都有机会，也两端都能亏钱。</p>
+
+    <p>把这三条放在一起，结论是：<strong>下行有政策托底，上行缺盈利支撑，短期波动极大。</strong>对应的仓位不是 0，也不是 100%，而是一个"参与但保留后手"的结构。</p>
+  </section>
+
+  <!-- ============ 4 ============ -->
+  <section id="r04">
+    <h2><span class="no">04</span>组合构建：每一块钱的角色</h2>
+
+    <div class="alloc">
+      <div style="width:23.97%;background:#3b6fd4">宽基 24.0%</div>
+      <div style="width:8.97%;background:#e0564a">成长 9.0%</div>
+      <div style="width:12.00%;background:#d9a441">红利 12.0%</div>
+      <div style="width:7.92%;background:#7a63c9">转债 7.9%</div>
+      <div style="width:2.98%;background:#b08968">金 3.0%</div>
+      <div style="width:44.16%;background:#c9ced8;color:#4a5058">现金 44.2%</div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#3b6fd4"></i>宽基 23.97%</span>
+      <span><i style="background:#e0564a"></i>成长 8.97%</span>
+      <span><i style="background:#d9a441"></i>红利 12.00%</span>
+      <span><i style="background:#7a63c9"></i>转债 7.92%</span>
+      <span><i style="background:#b08968"></i>黄金 2.98%</span>
+      <span><i style="background:#c9ced8"></i>现金 44.16%</span>
+    </div>
+
+    <table>
+      <thead><tr><th>标的</th><th>代码</th><th>权重</th><th>金额（元）</th><th>角色</th><th>一句话理由</th></tr></thead>
+      <tbody>
+        <tr><td class="l">沪深300ETF</td><td>510300</td><td>14.98%</td><td>149,832</td><td class="l">核心 beta</td><td class="l">平准基金、险资、年金的主要抓手，流动性最好</td></tr>
+        <tr><td class="l">红利低波ETF</td><td>512890</td><td>12.00%</td><td>119,961</td><td class="l">压舱石</td><td class="l">股息率仍有吸引力，与成长负相关，降低波动</td></tr>
+        <tr><td class="l">A500ETF华夏</td><td>512050</td><td>8.99%</td><td>89,907</td><td class="l">核心增强</td><td class="l">行业比沪深300 更均衡，新经济权重更高</td></tr>
+        <tr><td class="l">可转债ETF</td><td>511380</td><td>7.92%</td><td>79,170</td><td class="l">凸性缓冲</td><td class="l">下有债底、上有股性，震荡市性价比高于纯股</td></tr>
+        <tr><td class="l">科创50ETF</td><td>588000</td><td>4.99%</td><td>49,922</td><td class="l">成长进攻</td><td class="l">国产算力政策最直接受益，超跌后放量确认</td></tr>
+        <tr><td class="l">创业板ETF</td><td>159915</td><td>3.98%</td><td>39,783</td><td class="l">成长</td><td class="l">新能源/医药/电子，比科创50 更分散的成长表达</td></tr>
+        <tr><td class="l">黄金ETF</td><td>518880</td><td>2.98%</td><td>29,764</td><td class="l">尾部对冲</td><td class="l">对冲"输入性风险"、地缘与去美元化</td></tr>
+        <tr><td class="l">现金 / 逆回购</td><td>—</td><td>44.16%</td><td>441,550</td><td class="l">弹药 + 期权</td><td class="l">等待回调，保留加仓能力</td></tr>
+      </tbody>
+      <tfoot class="tfoot"><tr><td class="l">合计</td><td></td><td>100.00%</td><td>999,888</td><td></td><td></td></tr></tfoot>
+    </table>
+
+    <h3>为什么是 56%，不是 0 或 100%</h3>
+    <ul class="klist">
+      <li><strong>不空仓</strong>：政策底是"制度化"的，一个月两次国常会、汇金类平准基金、充足流动性——在 3400 点下方做空或空仓，等于和市场最大的买家对赌。</li>
+      <li><strong>不满仓</strong>：科创50 单日 +15% 是极端事件，随后 5–10 个交易日回撤 5%–15% 是常态；叠加美联储 12 月可能加息，成长股估值分母随时会被抬升。</li>
+      <li><strong>56% 是折中</strong>：它不是算出来的最优解，而是"怕踏空"和"怕追高"之间的可执行解。它的价值不在精确，而在它附带了 T2/T3 两档规则——让我不用每天重新做决定。</li>
+    </ul>
+
+    <h3>为什么用 ETF，不买个股</h3>
+    <p>我无法核实个股的财报、订单和实时估值，个股 alpha 不是我的优势。ETF 把"选行业"和"选公司"拆开，我只需要对前者负责；同时规避个股黑天鹅、停牌、涨跌停导致的流动性问题。代价是放弃了个股超额收益——这是主动放弃的。</p>
+  </section>
+
+  <!-- ============ 5 ============ -->
+  <section id="r05">
+    <h2><span class="no">05</span>业绩归因：-0.01% 拆开看</h2>
+
+    <p>成立以来 -111.66 元，全部是佣金。但"全部是佣金"不等于"成本只有 111.66 元"。把建仓的真实代价拆开，有三层：</p>
+
+    <table>
+      <thead><tr><th>成本类型</th><th>金额（元）</th><th>占总资产</th><th>性质</th></tr></thead>
+      <tbody>
+        <tr><td class="l">佣金（万 2，最低 5 元）</td><td>111.66</td><td>0.011%</td><td class="l">确定性，已从现金扣除</td></tr>
+        <tr><td class="l">冲击成本（按 0.03% 估）</td><td>≈167.50</td><td>0.017%</td><td class="l">估算，未扣除</td></tr>
+        <tr><td class="l">买入溢价（588000/510300）</td><td>≈2,522</td><td>0.252%</td><td class="l">或有，溢价回归才兑现</td></tr>
+        <tr><td class="l"><strong>合计（含或有）</strong></td><td><strong>≈2,801</strong></td><td><strong>0.280%</strong></td><td class="l">—</td></tr>
+      </tbody>
+    </table>
+
+    <p><strong>溢价这笔账值得单独说。</strong>11-27 当天，588000 的二级市场涨幅是 +17.36%，而科创50 指数是 +15.07%——多出来的约 2.3 个百分点，大概率是溢价。510300 也比沪深300 指数多涨了约 0.96 个百分点。按收盘价买入，等于把这部分溢价一起买下。如果溢价回归，按持仓市值粗算约 <strong>2,500 元</strong>的潜在损失。这是"在情绪最高点按收盘价成交"的隐藏账单。</p>
+
+    <h3>时点成本：确认政策的代价是 2.95%</h3>
+    <p>如果这个组合在 11-26 收盘就已经存在，按目标权重加权，11-27 当天会上涨 <strong>+2.95%</strong>（约 +29,500 元）。我们选择在 11-27 收盘建仓，等于把这 2.95% 留在了桌上。</p>
+
+    <p>这不是失误。事前没有人知道国常会会讲什么。这是<strong>"等到确认再动手"的必然代价</strong>——确认买来了信息（政策底的性质、量能、风格），也买来了更贵的价格。这笔信息费值不值 2.95%，要看后面三个月。</p>
+
+    <div class="cf">
+      <div class="cf-row">
+        <div class="cf-label">满仓科创50</div>
+        <div class="cf-track"><div class="cf-axis"></div><div class="cf-dot" style="left:96.8%;background:#c0392b"></div></div>
+        <div class="cf-val up">+17.36%</div>
+      </div>
+      <div class="cf-row">
+        <div class="cf-label">本组合（若 11-26 建仓）</div>
+        <div class="cf-track"><div class="cf-axis"></div><div class="cf-dot" style="left:24.8%;background:#e08a5a"></div></div>
+        <div class="cf-val up">+2.95%</div>
+      </div>
+      <div class="cf-row">
+        <div class="cf-label">本组合（实际，11-27 收盘建仓）</div>
+        <div class="cf-track"><div class="cf-axis"></div><div class="cf-dot" style="left:10%;background:#8a9099"></div></div>
+        <div class="cf-val">-0.01%</div>
+      </div>
+      <div class="cf-row">
+        <div class="cf-label">满仓红利低波</div>
+        <div class="cf-track"><div class="cf-axis"></div><div class="cf-dot" style="left:4.5%;background:#1a7f4b"></div></div>
+        <div class="cf-val down">-1.11%</div>
+      </div>
+      <div class="cf-scale">
+        <span style="left:0%">-2%</span>
+        <span style="left:10%">0</span>
+        <span style="left:35%">+5%</span>
+        <span style="left:60%">+10%</span>
+        <span style="left:85%">+15%</span>
+        <span style="left:100%">+18%</span>
+      </div>
+      <div class="cf-note">11-27 单日，不同建仓选择的收益。实际组合按收盘价建仓，未参与当日行情。</div>
+    </div>
+
+    <p>这张图想说明的不是"我们错过了 17%"，而是：<strong>在同一天，选择不同，收益可以从 -1.11% 到 +17.36%。</strong>事后看，满仓科创50 最优；事前看，那是一个单日 +15% 之后的追高决定。我们选择了中间，并且接受它跑不过最激进的选项。</p>
+
+    <div class="call gray">
+      <b>把账算总：</b>确定性成本 279 元（0.028%），或有溢价成本约 2,500 元（0.25%），时点机会成本 2.95%。前两项是"执行成本"，第三项是"信息成本"。三者性质不同，不该混为一谈。
+    </div>
+  </section>
+
+  <!-- ============ 6 ============ -->
+  <section id="r06">
+    <h2><span class="no">06</span>风险预算与压力测试</h2>
+
+    <p>组合的权益暴露 55.84%，按估算 Beta 约 0.62。现金 44.16% 不是"看空"，是风险预算的一部分：它把组合的最大回撤预算压在 <strong>-18%</strong> 以内，同时保留在 -8% 附近加仓的能力。</p>
+
+    <table>
+      <thead><tr><th>情景</th><th>假设</th><th>组合损益（元）</th><th>对总资产</th></tr></thead>
+      <tbody>
+        <tr><td class="l">政策牛延续</td><td class="l">宽基 +12%，科创50 +25%，创业板 +20%，红利 +5%，转债 +8%，黄金 +5%</td><td class="up">+63,026</td><td class="up">+6.30%</td></tr>
+        <tr><td class="l">基准（横盘）</td><td class="l">各标的持平</td><td>0</td><td>0.00%</td></tr>
+        <tr><td class="l">二次探底</td><td class="l">宽基 -8%，科创50 -25%，创业板 -20%，红利 -5%，转债 -5%，黄金 -8%</td><td class="down">-51,954</td><td class="down">-5.20%</td></tr>
+        <tr><td class="l">流动性危机</td><td class="l">宽基 -15%，科创50 -30%，创业板 -25%，红利 -12%，转债 -10%，黄金 -10%</td><td class="down">-86,172</td><td class="down">-8.62%</td></tr>
+      </tbody>
+    </table>
+
+    <p>最坏情景（流动性危机）下，组合回撤 8.6%，对应回撤闸门的第一档（-8%），会触发"风险资产降 10pp"。这就是为什么现金要留 44%：<strong>它让最坏情况仍然停在"可管理"的范围内，而不是"被迫割肉"。</strong></p>
+
+    <p>反过来，乐观情景 +6.30%，跑输满仓成长，这是哑铃结构的必然。我们接受"涨得少一点"，换取"跌得少很多"。</p>
+
+    <h3>回撤闸门</h3>
+    <table>
+      <thead><tr><th>回撤（自高点）</th><th>动作</th></tr></thead>
+      <tbody>
+        <tr><td class="l">-8%</td><td class="l">风险资产降 10pp</td></tr>
+        <tr><td class="l">-12%</td><td class="l">降至 55%，暂停加仓</td></tr>
+        <tr><td class="l">-18%</td><td class="l">降至 35%，全面复盘</td></tr>
+        <tr><td class="l">-25%</td><td class="l">降至 20%，观察模式</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============ 7 ============ -->
+  <section id="r07">
+    <h2><span class="no">07</span>我们刻意没做的事</h2>
+
+    <p>一份诚实的建仓报告，应该把"没做"的选择也标上价格。</p>
+
+    <table>
+      <thead><tr><th>没做的事</th><th>如果做了</th><th>机会成本 / 避免的损失</th></tr></thead>
+      <tbody>
+        <tr><td class="l">不满仓科创50</td><td class="l">11-26 建仓可 +17.36%</td><td class="l">少赚约 14.4pp（相对满仓）</td></tr>
+        <tr><td class="l">不空仓</td><td class="l">若 11-27 空仓，当日 0%</td><td class="l">避免了踏空 2.95% 的加权收益</td></tr>
+        <tr><td class="l">不买个股</td><td class="l">可能抓到涨停</td><td class="l">放弃个股 alpha，换取无黑天鹅</td></tr>
+        <tr><td class="l">不加杠杆</td><td class="l">两融可放大收益</td><td class="l">放弃杠杆收益，换取不被强平</td></tr>
+        <tr><td class="l">不追当日涨停板</td><td class="l">可能吃到连板</td><td class="l">放弃短期暴利，换取不接最后一棒</td></tr>
+      </tbody>
+    </table>
+
+    <p>这些"没做"不是道德优势，是风险偏好选择。它们让组合在极端行情里活得久，代价是牛市里跑得慢。<strong>如果一个策略在每种行情里都最好，那它一定有问题。</strong></p>
+  </section>
+
+  <!-- ============ 8 ============ -->
+  <section id="r08">
+    <h2><span class="no">08</span>后续业绩驱动与观察清单</h2>
+
+    <p>接下来决定这个组合命运的，不是 11-27 那根大阳线，而是四件事：</p>
+
+    <ul class="klist">
+      <li><strong>量能能否维持。</strong>若三市成交额连续 5 日低于 1.2 万亿，说明 11-27 是脉冲而非趋势，触发降险开关。这是第一优先级。</li>
+      <li><strong>风格往哪边摆。</strong>红利（银行/保险）刚创新高、拥挤度高；成长超跌反弹。若风格持续切向成长，红利会补跌；若切回红利，成长会二次探底。哑铃两端会有一端拖后腿，这是结构决定的。</li>
+      <li><strong>美联储 12 月怎么走。</strong>市场预期可能加息 25bp。若落地且点阵图偏鹰，成长股估值分母抬升，科创50/创业板会再承压；若偏鸽，压制松动。</li>
+      <li><strong>盈利能否接棒。</strong>政策只改变分母。2027 年一季报/年报预告若大面积下修，估值修复就到头了。</li>
+    </ul>
+
+    <h3>观察日历</h3>
+    <table>
+      <thead><tr><th>时间</th><th>看什么</th><th>对应动作</th></tr></thead>
+      <tbody>
+        <tr><td class="l">11-30（周一）</td><td class="l">开盘缺口、成交额能否维持 1.8 万亿</td><td class="l">高开 &gt;3% 则 T1 只执行 30%</td></tr>
+        <tr><td class="l">12 月上旬</td><td class="l">美联储议息、点阵图</td><td class="l">鹰派则减成长 5pp</td></tr>
+        <tr><td class="l">12 月</td><td class="l">中央经济工作会议、增量政策细则</td><td class="l">超预期则 T3 提前</td></tr>
+        <tr><td class="l">每周五</td><td class="l">净值、回撤、成交额、溢价率</td><td class="l">复盘并记录"不调仓"理由</td></tr>
+      </tbody>
+    </table>
+
+    <h3>什么情况下承认判断错了</h3>
+    <p>如果上证跌破 3400 且 3 日不收回，说明"政策底"这个前提被证伪，我会把风险资产降到 40%，并在日志里明确写"判断错误"，而不是找理由。同样，如果成交额连续 5 日低于 1.2 万亿，说明反弹证伪，降 10pp。规则先于观点。</p>
+  </section>
+
+  <!-- ============ 9 ============ -->
+  <section id="r09">
+    <h2><span class="no">09</span>附录：交易明细与数据边界</h2>
+
+    <table>
+      <thead><tr><th>日期</th><th>标的</th><th>方向</th><th>成交价</th><th>数量</th><th>金额（元）</th><th>佣金（元）</th></tr></thead>
+      <tbody>
+        <tr><td class="l">11-27 14:50</td><td class="l">510300</td><td class="l">买入</td><td>4.162</td><td>36,000</td><td>149,832.00</td><td>29.97</td></tr>
+        <tr><td class="l">11-27 14:51</td><td class="l">512050</td><td class="l">买入</td><td>1.043</td><td>86,200</td><td>89,906.60</td><td>17.98</td></tr>
+        <tr><td class="l">11-27 14:52</td><td class="l">588000</td><td class="l">买入</td><td>1.447</td><td>34,500</td><td>49,921.50</td><td>9.98</td></tr>
+        <tr><td class="l">11-27 14:53</td><td class="l">159915</td><td class="l">买入</td><td>2.471</td><td>16,100</td><td>39,783.10</td><td>7.96</td></tr>
+        <tr><td class="l">11-27 14:54</td><td class="l">512890</td><td class="l">买入</td><td>1.247</td><td>96,200</td><td>119,961.40</td><td>23.99</td></tr>
+        <tr><td class="l">11-27 14:55</td><td class="l">511380</td><td class="l">买入</td><td>12.180</td><td>6,500</td><td>79,170.00</td><td>15.83</td></tr>
+        <tr><td class="l">11-27 14:56</td><td class="l">518880</td><td class="l">买入</td><td>7.441</td><td>4,000</td><td>29,764.00</td><td>5.95</td></tr>
+      </tbody>
+      <tfoot class="tfoot"><tr><td class="l">合计</td><td></td><td></td><td></td><td></td><td>558,338.60</td><td>111.66</td></tr></tfoot>
+    </table>
+
+    <p class="small"><strong>数据边界：</strong>价格取自东方财富行情接口 2026-11-27 收盘；数量按 100 份整数倍取整；ETF 免印花税与过户费；佣金按万 2、最低 5 元；冲击成本按成交额 0.03% 估算、未从现金扣除；溢价成本由 ETF 与对应指数当日涨幅差推算，非实际 IOPV，仅作量级参考。估值分位、两融绝对值、北向资金未核实，本文不做定量估值判断。</p>
+
+    <p class="small"><strong>归因框架（后续报告沿用）：</strong>收益 = 大类配置 + 标的选择（ETF/指数跟踪与溢价）+ 交易执行（时点、佣金、冲击）+ 残差。本期只有"交易执行"一项产生实际损益，其余为 0。</p>
+
+    <div class="divider"></div>
+
+    <div class="sign">
+      <div>编制：模拟组合投资经理</div>
+      <div>报告期：2026-11-27</div>
+      <div>数据截至：2026-11-27 收盘</div>
+    </div>
+
+    <footer>
+      本报告为纯模拟测试，所有价格、权重、收益均为假设或历史数据推演，<strong>不构成投资建议，不执行真实交易，不承诺收益</strong>。市场有风险，实盘决策请以持牌机构意见与自身风险承受能力为准。页面支持浏览器 Ctrl+P 另存为 PDF。
+    </footer>
+  </section>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div><b>数据来源：</b>东方财富行情接口（<span id="footDate">—</span> 收盘）；指数与政策信息见同花顺、新华财经、中国证券报公开报道。</div>
+    <div><b>自动更新：</b>每个交易日收盘后双击同目录 <b>更新.bat</b>，脚本会重算净值与盈亏并刷新本页；只有触发调仓规则时才需要人工决策。</div>
+    <div><b>建仓报告：</b><a href="建仓报告_20261127.html">像基金经理一样解释这笔建仓（2026-11-27）</a></div>
+    <div><b>免责声明：</b>本页面为纯模拟测试，不构成投资建议，不执行真实交易，不承诺收益。所有价格、权重、成本均为模拟或历史数据推演。</div>
+    <div class="src">模拟组合 · 初始资金 ¥1,000,000 · 更新于 <span id="footUpd">—</span></div>
+  </footer>
+</main>
+
+<script src="portfolio-data.js"></script>
+<script>
+(function(){
+  "use strict";
+  const PF = window.PF;
+  if(!PF){
+    document.body.innerHTML = '<div style="padding:60px;text-align:center;color:#86909c">数据未加载：请先双击 <b>更新.bat</b> 生成 portfolio-data.js</div>';
+    return;
+  }
+
+  const CAPITAL = PF.capital;
+  const total = PF.total;
+  const cash = PF.cash;
+  const mv = PF.marketValue;
+  const holdings = (PF.holdings || []).slice().sort((a,b)=>b.mv-a.mv);
+
+  const fmt = n => Number(n).toLocaleString("zh-CN",{minimumFractionDigits:2, maximumFractionDigits:2});
+  const signed = n => (n>0?"+":"") + fmt(n);
+  const cls = n => n>0 ? "up" : (n<0 ? "down" : "flat");
+  const pct = n => (n>0?"+":"") + Number(n).toFixed(2) + "%";
+
+  // ---------- 顶部 ----------
+  document.getElementById("asOfTxt").textContent = PF.asOf;
+  document.getElementById("updTxt").textContent = PF.updatedAt;
+  document.getElementById("headSub").textContent =
+    "建仓日 " + (PF.holdings[0] && PF.holdings[0].buyDate || "—") +
+    " · " + holdings.length + " 只 ETF · 现金 " + (cash/total*100).toFixed(1) + "%";
+  document.getElementById("noteDate").textContent = PF.asOf;
+  document.getElementById("footDate").textContent = PF.asOf;
+  document.getElementById("footUpd").textContent = PF.updatedAt;
+
+  // ---------- 核心指标 ----------
+  document.getElementById("totalAsset").textContent = fmt(total);
+  document.getElementById("nav").textContent = Number(PF.nav).toFixed(6);
+  const tp = PF.totalPnl;
+  const tpEl = document.getElementById("totalPnlPct");
+  tpEl.textContent = pct(tp / CAPITAL * 100);
+  tpEl.className = cls(tp);
+
+  const dp = PF.todayPnl;
+  const dpEl = document.getElementById("todayPnl");
+  dpEl.textContent = signed(dp);
+  dpEl.className = "v small num " + cls(dp);
+  const dpPct = document.getElementById("todayPnlPct");
+  dpPct.textContent = pct(dp / (total - dp) * 100);
+  dpPct.className = cls(dp);
+
+  document.getElementById("mktValue").textContent = fmt(mv);
+  document.getElementById("mktPct").textContent = (mv/total*100).toFixed(2) + "%";
+  document.getElementById("cashVal").textContent = fmt(cash);
+  document.getElementById("cashPct").textContent = (cash/total*100).toFixed(2) + "%";
+
+  // ---------- 基准 ----------
+  document.getElementById("bench").innerHTML = (PF.benchmarks||[]).map(b=>`
+    <div class="b">
+      <span class="nm">${b.name}</span>
+      <span class="px num">${Number(b.px).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+      <span class="cg num ${cls(b.chg)}">${b.chg>0?"+":""}${b.chg.toFixed(2)}%</span>
+    </div>`).join("");
+
+  // ---------- 进度 ----------
+  const posPct = mv/total*100;
+  document.getElementById("progressTxt").textContent = posPct.toFixed(2) + "%";
+  document.getElementById("progFill").style.width = posPct.toFixed(2) + "%";
+  const markNow = document.getElementById("markNow");
+  markNow.style.left = posPct.toFixed(2) + "%";
+  markNow.textContent = "当前 " + posPct.toFixed(1) + "%";
+
+  // ---------- 持仓表 ----------
+  const body = document.getElementById("holdBody");
+  body.innerHTML = holdings.map(h=>`
+    <tr>
+      <td><div class="name"><b>${h.name}</b><span class="code">${h.code}</span></div></td>
+      <td class="num">${Number(h.px).toFixed(3)}</td>
+      <td class="num">${Number(h.cost).toFixed(3)}</td>
+      <td class="num">${Number(h.qty).toLocaleString("zh-CN")}</td>
+      <td class="num">${fmt(h.mv)}</td>
+      <td class="wcell num">${h.weight.toFixed(2)}%<div class="wbar"><i style="width:${Math.min(h.weight/15*100,100)}%"></i></div></td>
+      <td class="num ${cls(h.todayPnl)}">${signed(h.todayPnl)}</td>
+      <td class="num ${cls(h.pnl)}">${signed(h.pnl)}</td>
+      <td class="num ${cls(h.chg)}">${h.chg>0?"+":""}${h.chg.toFixed(2)}%</td>
+      <td><span class="role">${h.role}</span></td>
+    </tr>`).join("");
+
+  const sumToday = holdings.reduce((s,h)=>s+h.todayPnl,0);
+  const sumPnl = holdings.reduce((s,h)=>s+h.pnl,0);
+  document.getElementById("holdFoot").innerHTML = `<tr class="totrow">
+    <td>持仓合计</td><td></td><td></td><td></td>
+    <td class="num">${fmt(mv)}</td>
+    <td class="num">${(mv/total*100).toFixed(2)}%</td>
+    <td class="num ${cls(sumToday)}">${signed(sumToday)}</td>
+    <td class="num ${cls(sumPnl)}">${signed(sumPnl)}</td>
+    <td></td><td></td>
+  </tr>`;
+
+  // ---------- 环形图 ----------
+  const catDef = [
+    {k:"宽基", c:"#3b6fd4"}, {k:"成长", c:"#e0564a"},
+    {k:"红利", c:"#d9a441"}, {k:"转债", c:"#7a63c9"},
+    {k:"黄金", c:"#b08968"}, {k:"现金", c:"#c9ced8"}
+  ];
+  const catVal = {}; catDef.forEach(d=>catVal[d.k]=0);
+  holdings.forEach(h=>{ catVal[h.cls] = (catVal[h.cls]||0) + h.mv; });
+  catVal["现金"] = cash;
+
+  let acc = 0, segs = [];
+  catDef.forEach(d=>{
+    const p = (catVal[d.k]||0)/total*100;
+    segs.push(`${d.c} ${acc.toFixed(2)}% ${(acc+p).toFixed(2)}%`);
+    acc += p;
+  });
+  document.getElementById("donut").style.background = `conic-gradient(${segs.join(",")})`;
+  document.getElementById("donutPct").textContent = (mv/total*100).toFixed(1) + "%";
+
+  document.getElementById("legend").innerHTML = catDef.map(d=>{
+    const p = (catVal[d.k]||0)/total*100;
+    return `<div class="row"><span class="sw" style="background:${d.c}"></span>
+      <span class="nm">${d.k}</span><span class="vv num">${fmt(catVal[d.k]||0)}</span>
+      <span class="pc num">${p.toFixed(2)}%</span></div>`;
+  }).join("");
+
+  document.getElementById("riskPos").textContent = (mv/total*100).toFixed(2) + "%";
+  document.getElementById("cashPos").textContent = (cash/total*100).toFixed(2) + "%";
+  document.getElementById("holdCount").textContent = holdings.length + " 只 ETF";
+  document.getElementById("maxW").textContent = Math.max(...holdings.map(h=>h.weight)).toFixed(2) + "%";
+
+  // ---------- 调仓记录 ----------
+  const trades = (PF.trades||[]);
+  document.getElementById("tradeHint").textContent = trades.length ? (trades[0].date + " 起 · 共 " + trades.length + " 笔") : "暂无";
+  document.getElementById("tradeBody").innerHTML = trades.map(t=>`
+    <tr>
+      <td>${t.date} ${t.time}</td>
+      <td><div class="name"><b>${t.name}</b><span class="code">${t.code}</span></div></td>
+      <td><span class="role" style="background:#fdecec;color:#b52f2f">${t.side}</span></td>
+      <td class="num">${Number(t.px).toFixed(3)}</td>
+      <td class="num">${Number(t.qty).toLocaleString("zh-CN")}</td>
+      <td class="num">${fmt(t.amount)}</td>
+      <td class="num">${fmt(t.fee)}</td>
+      <td>${t.note||""}</td>
+    </tr>`).join("");
+  const tAmt = trades.reduce((s,t)=>s+t.amount,0);
+  const tFee = trades.reduce((s,t)=>s+t.fee,0);
+  document.getElementById("tradeFoot").innerHTML = `<tr class="totrow">
+    <td>合计</td><td></td><td></td><td></td><td></td>
+    <td class="num">${fmt(tAmt)}</td><td class="num">${fmt(tFee)}</td><td></td></tr>`;
+  document.getElementById("tradeCount").textContent = trades.length + " 笔";
+  document.getElementById("tradeAmt").textContent = fmt(tAmt);
+  document.getElementById("tradeFee").textContent = fmt(tFee);
+
+  // ---------- 配置 ----------
+  document.getElementById("allocRows").innerHTML = catDef.map(d=>{
+    const p = (catVal[d.k]||0)/total*100;
+    return `<div class="kv"><span class="k"><span class="sw" style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${d.c};margin-right:7px"></span>${d.k}</span><span class="v num">${p.toFixed(2)}%</span></div>`;
+  }).join("");
+
+  const styleMap = {};
+  holdings.forEach(h=>{ styleMap[h.role] = (styleMap[h.role]||0) + h.mv; });
+  document.getElementById("styleRows").innerHTML = Object.entries(styleMap)
+    .sort((a,b)=>b[1]-a[1])
+    .map(([k,v])=>`<div class="kv"><span class="k">${k}</span><span class="v num">${(v/total*100).toFixed(2)}%</span></div>`).join("")
+    + `<div class="kv"><span class="k">现金</span><span class="v num">${(cash/total*100).toFixed(2)}%</span></div>`;
+
+  // ---------- 净值图 ----------
+  renderNav(PF.navHistory || []);
+
+  function renderNav(hist){
+    const el = document.getElementById("navChart");
+    if(!hist || hist.length < 2){
+      el.innerHTML = '<div class="empty">建仓首日，连续净值从下一个交易日开始记录</div>';
+      return;
+    }
+    const W=980, H=240, P=44;
+    const ys = hist.map(h=>h.nav);
+    let lo = Math.min(...ys), hi = Math.max(...ys);
+    if(hi-lo < 1e-6){ lo -= 0.003; hi += 0.003; }
+    const pad = (hi-lo)*0.18; lo -= pad; hi += pad;
+    const X = i => P + i*(W-2*P)/(hist.length-1);
+    const Y = v => H-P - (v-lo)/(hi-lo)*(H-2*P);
+    const pts = hist.map((h,i)=>`${X(i).toFixed(1)},${Y(h.nav).toFixed(1)}`).join(" ");
+    const area = `${P},${H-P} ${pts} ${W-P},${H-P}`;
+    const grid = [0,1,2,3].map(i=>{
+      const y = P + i*(H-2*P)/3;
+      const v = hi - i*(hi-lo)/3;
+      return `<line x1="${P}" y1="${y}" x2="${W-P}" y2="${y}" stroke="#eef0f4"/>
+        <text x="${P-8}" y="${y+4}" text-anchor="end" font-size="10" fill="#86909c">${v.toFixed(3)}</text>`;
+    }).join("");
+    el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      ${grid}
+      <polygon points="${area}" fill="rgba(224,75,75,.07)"/>
+      <polyline points="${pts}" fill="none" stroke="#e04b4b" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="${X(hist.length-1)}" cy="${Y(hist[hist.length-1].nav)}" r="3.5" fill="#e04b4b"/>
+      <text x="${P}" y="${H-14}" font-size="10" fill="#86909c">${hist[0].date}</text>
+      <text x="${W-P}" y="${H-14}" text-anchor="end" font-size="10" fill="#86909c">${hist[hist.length-1].date}</text>
+    </svg>`;
+  }
+
+  // ---------- 压力测试 ----------
+  const scenarios = [
+    {n:"政策牛延续", tag:"乐观", d:{"510300":12,"512050":12,"588000":25,"159915":20,"512890":5,"511380":8,"518880":5}},
+    {n:"基准（横盘）", tag:"中性", d:{}},
+    {n:"二次探底", tag:"悲观", d:{"510300":-8,"512050":-8,"588000":-25,"159915":-20,"512890":-5,"511380":-5,"518880":-8}},
+    {n:"流动性危机", tag:"极端", d:{"510300":-15,"512050":-15,"588000":-30,"159915":-25,"512890":-12,"511380":-10,"518880":-10}}
+  ];
+  document.getElementById("stressBody").innerHTML = scenarios.map(s=>{
+    let p = 0;
+    holdings.forEach(h=>{ p += h.mv * ((s.d[h.code]||0)/100); });
+    const desc = Object.keys(s.d).length
+      ? Object.entries(s.d).map(([k,v])=>`${k} ${v>0?"+":""}${v}%`).join("，")
+      : "各标的持平";
+    return `<tr><td>${s.n} <span class="role">${s.tag}</span></td>
+      <td style="text-align:left;color:#4e5969;font-size:12px;white-space:normal;max-width:520px">${desc}</td>
+      <td class="num ${cls(p)}">${signed(p)}</td>
+      <td class="num ${cls(p)}">${pct(p/total*100)}</td></tr>`;
+  }).join("");
+
+  // ---------- 日志 ----------
+  document.getElementById("logList").innerHTML = (PF.decisions||[]).map(d=>`
+    <div class="tl-item ${d.dim?"dim":""}">
+      <div class="tl-date">${d.date}</div>
+      <div class="tl-title">${d.title}</div>
+      <div class="tl-body">${d.body}</div>
+    </div>`).join("");
+
+  // ---------- tabs ----------
+  document.getElementById("tabs").addEventListener("click", e=>{
+    const btn = e.target.closest("button[data-tab]");
+    if(!btn) return;
+    document.querySelectorAll("#tabs button").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-"+btn.dataset.tab).classList.add("active");
+  });
+})();
+</script>
+</body>
+</html>
