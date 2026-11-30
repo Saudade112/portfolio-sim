@@ -2,9 +2,12 @@
 """
 模拟组合 · 一键更新脚本
 ------------------------------------------------
-读取 positions.json（持仓与现金），从东方财富拉取最新行情，
+读取 positions.json（持仓与现金），拉取最新行情，
 重算市值 / 今日盈亏 / 累计盈亏 / 权重，写入 portfolio-data.js，
 并把当日净值追加到 nav_history.csv。
+
+行情源：腾讯（qt.gtimg.cn，一次请求批量取）优先，失败时回退东方财富。
+这样在 GitHub Actions 的海外机房也能跑，避免单一接口 502。
 
 用法：双击 更新.bat，或在本目录执行  python update.py
 """
@@ -23,49 +26,113 @@ POS_FILE = os.path.join(BASE, "positions.json")
 DATA_FILE = os.path.join(BASE, "portfolio-data.js")
 NAV_FILE = os.path.join(BASE, "nav_history.csv")
 
+# (代码, 名称, 腾讯符号, 东财 secid)
 BENCHMARKS = [
-    ("000001", "上证指数", "1.000001"),
-    ("000300", "沪深300", "1.000300"),
-    ("399006", "创业板指", "0.399006"),
-    ("000688", "科创50", "1.000688"),
+    ("000001", "上证指数", "sh000001", "1.000001"),
+    ("000300", "沪深300", "sh000300", "1.000300"),
+    ("399006", "创业板指", "sz399006", "0.399006"),
+    ("000688", "科创50", "sh000688", "1.000688"),
 ]
 
-FIELDS = "f43,f57,f58,f59,f60,f86,f170"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
 
-def secid_of(code):
-    """股票/ETF 代码 -> 东财 secid。沪市 5/6/9 开头，其余深市。"""
-    return ("1." if code[0] in "569" else "0.") + code
+def tencent_symbol(code):
+    """ETF/股票代码 -> 腾讯符号。沪市 5/6/9 开头，其余深市。"""
+    return ("sh" if code[0] in "569" else "sz") + code
 
 
-def fetch(secid, retries=3):
-    url = (
-        "https://push2.eastmoney.com/api/qt/stock/get?secid=%s&fields=%s"
-        % (secid, FIELDS)
-    )
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Referer": "https://quote.eastmoney.com/",
-        "Accept": "application/json,text/plain,*/*",
-    }
+def http_get(url, headers, timeout=15):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def fetch_tencent(items, retries=4):
+    """items: [(code, tencent_symbol, eastmoney_secid), ...]"""
+    codes = [c for c, _, _ in items]
+    url = "https://qt.gtimg.cn/q=" + ",".join(s for _, s, _ in items)
+    headers = {"User-Agent": UA, "Referer": "https://gu.qq.com/"}
     last_err = None
-    for i in range(retries):
+    for attempt in range(retries):
         try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                obj = json.loads(resp.read().decode("utf-8"))
-            data = obj.get("data")
-            if not data or data.get("f43") in (None, "-", 0):
-                raise ValueError("行情为空（可能停牌或代码有误）")
-            return data
+            raw = http_get(url, headers)
+            text = raw.decode("gbk", errors="replace")
+            out = {}
+            for seg in text.split(";"):
+                seg = seg.strip()
+                if not seg or "=" not in seg:
+                    continue
+                body = seg.split("=", 1)[1].strip().strip('"')
+                f = body.split("~")
+                if len(f) < 33:
+                    continue
+                code = f[2]
+                if code not in codes:
+                    continue
+                try:
+                    px = float(f[3])
+                    prev = float(f[4])
+                    chg = float(f[32])
+                except (ValueError, TypeError):
+                    continue
+                if px <= 0 or prev <= 0:
+                    continue
+                out[code] = {
+                    "name": f[1],
+                    "px": px,
+                    "prev": prev,
+                    "chg": chg,
+                    "time": f[30] if len(f) > 30 else "",
+                }
+            missing = [c for c in codes if c not in out]
+            if missing:
+                raise RuntimeError("缺少 " + ",".join(missing))
+            return out
         except Exception as e:  # noqa: BLE001
             last_err = e
-            time.sleep(0.8)
-    raise RuntimeError("拉取 %s 失败：%s" % (secid, last_err))
+            time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError("腾讯行情失败：%s" % last_err)
 
 
-def price(d, key="f43"):
-    return d[key] / (10 ** int(d["f59"]))
+def fetch_eastmoney(secid, retries=3):
+    url = (
+        "https://push2.eastmoney.com/api/qt/stock/get?secid=%s"
+        "&fields=f43,f57,f58,f59,f60,f86,f170" % secid
+    )
+    headers = {"User-Agent": UA, "Referer": "https://quote.eastmoney.com/"}
+    last_err = None
+    for attempt in range(retries):
+        try:
+            obj = json.loads(http_get(url, headers, timeout=12).decode("utf-8"))
+            d = obj.get("data")
+            if not d or d.get("f43") in (None, "-", 0):
+                raise ValueError("行情为空")
+            scale = 10 ** int(d["f59"])
+            ts = d.get("f86")
+            tstr = ""
+            if ts:
+                tstr = datetime.fromtimestamp(int(ts), CN).strftime("%Y%m%d%H%M%S")
+            return {
+                "name": d.get("f58", ""),
+                "px": d["f43"] / scale,
+                "prev": d["f60"] / scale,
+                "chg": float(d.get("f170") or 0) / 100.0,
+                "time": tstr,
+            }
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            time.sleep(1.0 * (attempt + 1))
+    raise RuntimeError("东财 %s 失败：%s" % (secid, last_err))
+
+
+def get_quotes(items):
+    """先试腾讯批量；失败则逐个回退东财。"""
+    try:
+        return fetch_tencent(items)
+    except Exception as e:  # noqa: BLE001
+        print("  [WARN] 腾讯行情不可用，回退东财：%s" % e)
+    return {code: fetch_eastmoney(secid) for code, _, secid in items}
 
 
 def load_positions():
@@ -97,30 +164,38 @@ def main():
     capital = float(pos["capital"])
     cash = float(pos["cash"])
 
-    quotes = {}
-    asof = None
+    items = []
     for h in pos["holdings"]:
-        d = fetch(secid_of(h["code"]))
-        quotes[h["code"]] = d
-        if asof is None and d.get("f86"):
-            asof = datetime.fromtimestamp(int(d["f86"]), CN).strftime("%Y-%m-%d")
+        code = h["code"]
+        secid = ("1." if code[0] in "569" else "0.") + code
+        items.append((code, tencent_symbol(code), secid))
 
-    if asof is None:
+    quotes = get_quotes(items)
+
+    asof = None
+    for q in quotes.values():
+        t = q.get("time") or ""
+        if len(t) >= 8:
+            d = t[:8]
+            if asof is None or d > asof:
+                asof = d
+    if asof:
+        asof = "%s-%s-%s" % (asof[:4], asof[4:6], asof[6:8])
+    else:
         asof = datetime.now(CN).strftime("%Y-%m-%d")
 
     holdings = []
     mv_total = 0.0
     today_total = 0.0
     for h in pos["holdings"]:
-        d = quotes[h["code"]]
-        px = price(d, "f43")
-        prev = price(d, "f60")
-        chg = float(d.get("f170") or 0) / 100.0
+        q = quotes[h["code"]]
+        px = q["px"]
+        prev = q["prev"]
+        chg = q["chg"]
         qty = int(h["qty"])
         cost = float(h["cost"])
         mv = qty * px
         pnl = qty * (px - cost)
-        # 建仓当日按收盘价成交，不产生当日盈亏；之后按前收计算
         if h.get("buyDate") == asof:
             day_pnl = 0.0
         else:
@@ -130,7 +205,7 @@ def main():
         holdings.append(
             {
                 "code": h["code"],
-                "name": h.get("name") or d.get("f58"),
+                "name": h.get("name") or q.get("name", ""),
                 "cls": h.get("cls", "其他"),
                 "role": h.get("role", ""),
                 "qty": qty,
@@ -141,7 +216,7 @@ def main():
                 "mv": round(mv, 2),
                 "pnl": round(pnl, 2),
                 "pnlPct": round((px / cost - 1) * 100, 2) if cost else 0.0,
-                "weight": 0.0,  # 稍后填
+                "weight": 0.0,
                 "todayPnl": round(day_pnl, 2),
                 "buyDate": h.get("buyDate", ""),
             }
@@ -151,15 +226,17 @@ def main():
     for h in holdings:
         h["weight"] = round(h["mv"] / total * 100, 2)
 
+    bench_items = [(c, n, ts, es) for c, n, ts, es in BENCHMARKS]
+    bench_quotes = get_quotes([(c, ts, es) for c, _, ts, es in bench_items])
     benches = []
-    for code, name, sid in BENCHMARKS:
-        d = fetch(sid)
+    for code, name, _, _ in bench_items:
+        q = bench_quotes[code]
         benches.append(
             {
                 "code": code,
                 "name": name,
-                "px": round(price(d, "f43"), 2),
-                "chg": round(float(d.get("f170") or 0) / 100.0, 2),
+                "px": round(q["px"], 2),
+                "chg": round(q["chg"], 2),
             }
         )
 
